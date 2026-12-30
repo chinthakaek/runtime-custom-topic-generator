@@ -21,6 +21,7 @@ from .tuner import (Attempt, ChatFn, TunerError, TuningContext, build_messages, 
 
 log = logging.getLogger(__name__)
 
+MAX_LLM_FAILURES = 2  # consecutive iterations where the LLM gave no valid topics -> stop
 MAX_API_REJECTIONS = 2  # per iteration: AIRS rejected a topic set (400) -> LLM gets the error and retries
 
 
@@ -189,6 +190,7 @@ class Tuner:
         best: Best | None = None
         escalated_from: int | None = None
         stale = 0
+        llm_failures = 0
         stop_reason = f"reached max_iterations ({lc.max_iterations})"
         iteration = 0
 
@@ -211,10 +213,31 @@ class Tuner:
                                               judge=lc.judge)
                     escalated_from = None
                     proposal, stop = self._propose_and_apply(messages, ctx, iteration)
+                if stop and stop.startswith("LLM failed") and best is not None:
+                    llm_failures += 1
+                    if llm_failures >= MAX_LLM_FAILURES:
+                        stop_reason = f"{stop} ({llm_failures} iterations in a row)"
+                        break
+                    # Skip this iteration: nothing was written. It counts as no improvement, so a stuck stage
+                    # can still escalate. The next iteration refines from the same results.
+                    log.warning("iteration %d skipped: %s", iteration, stop)
+                    with open(self.run_dir / "iterations.jsonl", "a") as f:
+                        f.write(json.dumps({"iteration": iteration, "topic_cap": cap, "skipped": stop}) + "\n")
+                    stale += 1
+                    if stale >= lc.patience:
+                        if cap < lc.max_topics:
+                            escalated_from, cap, stale = len(best.topics), cap + 1, 0
+                            current, metrics, current_out = best.topics, best.metrics, best.tuning_out
+                            log.info("no improvement for %d iterations: escalating topic cap to %d", lc.patience, cap)
+                            continue
+                        stop_reason = f"no improvement for {lc.patience} iterations at the maximum of {cap} topic(s)"
+                        break
+                    continue
                 if stop:
                     stop_reason = stop
                     applied = None  # topics may be half-updated; force the best set to be re-applied
                     break
+                llm_failures = 0
                 applied = proposal
                 self._settle()
 

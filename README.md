@@ -226,6 +226,8 @@ Each run writes a folder under `runs/<timestamp>/` (evaluations: `runs/<timestam
 - **Use plain wording.** Descriptions that use the words users actually type tend to match better than formal or legal terms.
 - **Small prompt sets:** keep `holdout_fraction` at 0. With one prompt per theme, a holdout hides whole themes from the LLM.
 - **Deleting topics:** AIRS refuses to delete a topic that any profile revision, including old revisions, still references. `cleanup` never force-deletes; topics it can't delete stay tracked and are reused.
+- **Escalation needs a stall.** A topic is added only after `patience` iterations in a row with no improvement. A stage that keeps improving stays at its topic count. To use more topics sooner, lower `patience` (e.g. 2) or raise `--start-topics`. With `--seed-from`, `--start-topics` above the seed's size lets the LLM add topics from iteration 2.
+- **LLM hiccups don't end the run.** If the LLM's answer is only slightly over a length limit after 3 tries, it is trimmed at a clause boundary. If an iteration still gets no valid topics, it is skipped and counts as no improvement. Two failed iterations in a row stop the run, with the best set kept and reported.
 - **Existing tenant topic names** are never sent to the LLM. A name collision is rejected and the LLM is asked for another name.
 
 ## Tests

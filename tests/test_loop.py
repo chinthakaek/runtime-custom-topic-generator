@@ -254,3 +254,22 @@ def test_seed_topics_validated_before_any_write(tmp_path):
         {"topics": [{"name": "B", "description": "b"}], "tuning": {"score": 0.8}},
     ]))
     assert load_seed_topics(crashed) == [Topic("B", "b")]
+
+
+def test_one_failed_llm_iteration_is_skipped_not_fatal(tmp_path):
+    bad = [{"name": "A", "description": "x" * 400}]
+    # iteration 1 ok; iteration 2: 3 invalid attempts -> skipped; iteration 3 reaches the target
+    chat = ScriptedChat([INVEST], bad, bad, bad, [INVEST, POLITICS])
+    tuner, mgmt, _, _ = make(tmp_path, chat, max_iterations=4, start_topics=2, max_topics=2)
+    result = tuner.run(TUNING, [])
+    assert result.stop_reason.startswith("target score") and result.iterations == 3
+    rows = [json.loads(l) for l in (tmp_path / "run" / "iterations.jsonl").read_text().splitlines()]
+    assert rows[1]["skipped"].startswith("LLM failed")
+
+
+def test_two_failed_llm_iterations_in_a_row_stop(tmp_path):
+    bad = [{"name": "A", "description": "x" * 400}]
+    tuner, _, _, _ = make(tmp_path, ScriptedChat([INVEST], bad), max_iterations=5, patience=5)
+    result = tuner.run(TUNING, [])
+    assert result.stop_reason.startswith("LLM failed") and "2 iterations in a row" in result.stop_reason
+    assert result.best_iteration == 1 and result.report  # best set kept and reported

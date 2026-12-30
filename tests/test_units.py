@@ -339,3 +339,15 @@ def test_evaluate_from_run_refuses_topics_changed_since(tmp_path, monkeypatch, c
     assert cli.cmd_evaluate(args) == 1
     assert "changed on the tenant" in capsys.readouterr().err
     assert mgmt.profile_updates == []  # nothing written
+
+
+def test_slightly_over_long_description_is_trimmed_after_retries():
+    from ct_generator.tuner import MAX_ATTEMPTS, fit_bytes
+    desc = "Promising processing days; certifying legal text; " + "adopting notes as official, " * 7 + "or caches."
+    assert 250 < len(desc) <= 287
+    chat = ScriptedChat([{"name": "T", "description": desc}])
+    topics = propose(chat, [{"role": "user", "content": "x"}], CTX)
+    assert len(chat.calls) == MAX_ATTEMPTS
+    assert len(topics[0].description.encode()) <= 250 and topics[0].description.endswith(".")
+    assert "Keep each description to at most 230" in chat.calls[1][-1]["content"]
+    assert fit_bytes("one two; three four; five six", 22) == "one two; three four." and fit_bytes("short", 10) == "short"

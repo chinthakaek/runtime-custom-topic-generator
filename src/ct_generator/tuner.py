@@ -259,6 +259,41 @@ def validate_topics(topics: list[Topic], ctx: TuningContext) -> list[str]:
     return errors
 
 
+def topics_parsed(reply: str) -> bool:
+    try:
+        parse_topics(reply)
+        return True
+    except (ValueError, json.JSONDecodeError):
+        return False
+
+
+def fit_bytes(text: str, max_bytes: int) -> str:
+    """Shorten text to max_bytes (UTF-8) at the last clause boundary ("; ", then ", ", then a space) that fits."""
+    if len(text.encode("utf-8")) <= max_bytes:
+        return text
+    cut = text.encode("utf-8")[:max_bytes].decode("utf-8", "ignore")
+    for sep in ("; ", ", ", " "):
+        i = cut.rfind(sep)
+        if i > max_bytes // 2:
+            cut = cut[:i]
+            break
+    cut = cut.rstrip(" ,;:-")
+    return cut + "." if len(cut.encode("utf-8")) < max_bytes else cut
+
+
+TRIM_TOLERANCE = 0.15  # only trim text that is at most 15% over its limit; a bigger overshoot stays an error
+
+
+def _trim_to_limits(topics: list[Topic], ctx: TuningContext) -> list[Topic] | None:
+    out = []
+    for t in topics:
+        for text, limit in ((t.name, ctx.name_max), (t.description, ctx.description_max)):
+            if len(text.encode("utf-8")) > limit * (1 + TRIM_TOLERANCE):
+                return None
+        out.append(Topic(fit_bytes(t.name, ctx.name_max), fit_bytes(t.description, ctx.description_max)))
+    return out
+
+
 def propose(chat: ChatFn, messages: list[dict], ctx: TuningContext) -> list[Topic]:
     """Ask the LLM for topics, retrying with the validation errors up to MAX_ATTEMPTS times."""
     msgs = list(messages)
@@ -281,10 +316,18 @@ def propose(chat: ChatFn, messages: list[dict], ctx: TuningContext) -> list[Topi
             return topics
         last_problem = "; ".join(problems)
         log.info("LLM output rejected (attempt %d/%d): %s", attempt, MAX_ATTEMPTS, last_problem)
+        if attempt == MAX_ATTEMPTS and topics_parsed(reply):
+            # LLMs often overshoot a length limit by a few characters, repeatedly. Rather than lose the iteration,
+            # cut the over-long text at a clause boundary, if that is the only problem.
+            trimmed = _trim_to_limits(parse_topics(reply), ctx)
+            if trimmed is not None and not validate_topics(trimmed, ctx):
+                log.warning("trimmed over-long topic text to fit the limits: %s", last_problem)
+                return trimmed
         msgs += [
             {"role": "assistant", "content": reply},
             {"role": "user", "content": "Your answer broke these rules: " + last_problem +
-                                        ". Return corrected JSON only."},
+                                        f". Keep each description to at most {ctx.description_max - 20} "
+                                        "characters to leave a margin. Return corrected JSON only."},
         ]
     raise TunerError(f"LLM did not produce valid topics after {MAX_ATTEMPTS} attempts: {last_problem}")
 
