@@ -19,7 +19,11 @@ runs/
 Links.md
 project_requirement.txt
 last_session.md
-data/TaiwanCTBC.csv
+
+# Prompt sets: only the two public examples are tracked; any other file in data/ stays local
+data/*
+!data/sample_prompts.csv
+!data/claims_fraud_prompts.csv
 
 # Editor / OS
 .DS_Store
