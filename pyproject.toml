@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ct-generator"
+version = "0.1.0"
+description = "Iteratively tune Prisma AIRS Runtime Security custom topic guardrails against a labeled prompt set"
+requires-python = ">=3.10"
+dependencies = [
+    "pan-aisecurity>=0.11.0",
+    "openai>=1.0",
+    "httpx>=0.27",
+    "pyyaml>=6.0",
+    "python-dotenv>=1.0",
+    "truststore>=0.9",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+ct-generator = "ct_generator.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

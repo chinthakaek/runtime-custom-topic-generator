@@ -1,0 +1,10 @@
+# Runtime dependencies (mirrors pyproject.toml). Install: pip install -r requirements.txt
+pan-aisecurity>=0.11.0   # Prisma AIRS runtime scan SDK
+openai>=1.0              # OpenAI-compatible client for the Prisma AIRS AI Gateway
+httpx>=0.27              # management API client
+pyyaml>=6.0
+python-dotenv>=1.0
+truststore>=0.9          # use the OS trust store (corporate SSL decryption)
+
+# Development
+pytest>=8

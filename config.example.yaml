@@ -1,0 +1,42 @@
+# Copy to config.yaml and edit. Secrets go in .env, not here.
+
+profile_name: airs-profile   # existing AIRS security profile to tune
+prompts_file: data/sample_prompts.csv  # CSV columns: prompt, expected (block|allow), group (optional hint)
+output_dir: runs
+
+loop:
+  max_iterations: 8        # hard cap, always enforced
+  patience: 3              # iterations without improvement before escalating (or stopping at max_topics)
+  metric: accuracy         # accuracy = correctly classified / all prompts; balanced = average of block-caught % and benign-passed %
+  judge: overall           # overall = blocked by any detection (topics, toxic content, prompt injection); topic = custom topics only
+  target_score: 0.9        # stop early once the score reaches 90%
+  min_score: 0.85          # final report: PASS at >= 85%, otherwise FAIL
+  max_topics: 4            # upper bound for staged escalation
+  start_topics: 1          # start with 1 topic; add one when a stage stops improving for `patience` iterations
+  escalation_margin: 1     # a set with more topics must get at least this many more prompts right to win
+  holdout_fraction: 0      # 0 = LLM sees all prompts; >0 holds a share back to test unseen prompts (large sets only)
+  seed: 42
+  settle_seconds: 15       # wait after a profile update before scanning
+
+limits:
+  topic_name_max: 100
+  description_max: 250
+
+scan:
+  concurrency: 5
+
+management:
+  base_url: https://api.sase.paloaltonetworks.com/aisec
+  token_url: https://auth.apps.paloaltonetworks.com/oauth2/access_token
+  topic_action: block                  # action of the topic-list entry the tool manages
+  workspace_id: ""          # optional AIRS workspace, e.g. ws_example_abc123 (the ws_... ID, not the UUID)
+  model_protection_name: topic-guardrails  # model-protection item holding topic-list (verify against your profile)
+
+llm:
+  # Prisma AIRS AI Gateway (OpenAI-compatible). LLM_API_KEY in .env is the AI Gateway API key,
+  # sent as "Authorization: Bearer <key>".
+  base_url: https://aigw.portkey.ai/v1
+  model: "@open-ai/gpt-4o"  # gateway routing format: @<provider>/<model>
+  temperature: null       # null = model default; some models (e.g. reasoning models) reject other values
+  max_failures_shown: 0    # 0 = LLM sees every prompt and its result each iteration; >0 caps each list
+  extra_headers: {}        # optional non-secret headers for the gateway

@@ -1,0 +1,27 @@
+# Python / tooling
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Secrets and local settings (copy the *.example files instead)
+.env
+config.yaml
+
+# Run output: reports, scan results, tenant topic/profile IDs
+runs/
+
+# Local / private files
+Links.md
+project_requirement.txt
+last_session.md
+data/TaiwanCTBC.csv
+
+# Editor / OS
+.DS_Store
+.vscode/
+.idea/
