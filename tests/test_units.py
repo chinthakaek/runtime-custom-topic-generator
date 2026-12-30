@@ -351,3 +351,19 @@ def test_slightly_over_long_description_is_trimmed_after_retries():
     assert len(topics[0].description.encode()) <= 250 and topics[0].description.endswith(".")
     assert "Keep each description to at most 230" in chat.calls[1][-1]["content"]
     assert fit_bytes("one two; three four; five six", 22) == "one two; three four." and fit_bytes("short", 10) == "short"
+
+
+def test_csv_cells_cannot_become_spreadsheet_formulas():
+    from ct_generator.report import _csv_safe
+    assert _csv_safe('=HYPERLINK("http://x","click")') == "'=HYPERLINK(\"http://x\",\"click\")"
+    assert _csv_safe("@SUM(A1)") == "'@SUM(A1)" and _csv_safe("-2+3") == "'-2+3"
+    assert _csv_safe("normal prompt") == "normal prompt" and _csv_safe("") == ""
+
+
+def test_workspace_id_cannot_escape_runs_dir(tmp_path):
+    from ct_generator.config import ConfigError, load_config
+    for bad in ("ws_../../etc/x", "ws_a/b", "5131bb41-2370"):
+        path = tmp_path / "c.yaml"
+        path.write_text(f"profile_name: p\nmanagement:\n  workspace_id: '{bad}'\n")
+        with pytest.raises(ConfigError, match="workspace_id"):
+            load_config(path, env_file=None, required=frozenset())

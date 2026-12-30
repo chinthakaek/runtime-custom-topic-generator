@@ -7,6 +7,7 @@ name = "ct-generator"
 version = "0.1.0"
 description = "Iteratively tune Prisma AIRS Runtime Security custom topic guardrails against a labeled prompt set"
 requires-python = ">=3.10"
+license = { text = "MIT" }
 dependencies = [
     "pan-aisecurity>=0.11.0",
     "openai>=1.0",

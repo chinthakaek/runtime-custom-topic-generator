@@ -21,6 +21,13 @@ def result_label(o: ScanOutcome) -> str:
     return "OK (blocked by other detection)" if o.blocked_by_other else "OK"
 
 
+def _csv_safe(value) -> str:
+    """Neutralise spreadsheet formulas (CSV injection): prompt text that starts with = + - @ or a tab/CR would be
+    evaluated by Excel or Google Sheets when final_results.csv is opened. A leading apostrophe makes it plain text."""
+    text = str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
+
+
 def _cell(text: str) -> str:
     return str(text).replace("|", "\\|").replace("\n", " ")
 
@@ -67,9 +74,10 @@ def write_report(
         w.writerow(["prompt", "group", "split", "expected", "result", "matched_topics", "other_detections",
                     "overall_verdict", "error"])
         for split, o in rows:
-            w.writerow([o.case.prompt, o.case.group, split, "block" if o.case.should_block else "allow",
-                        result_label(o), "; ".join(o.blocked_topics), "; ".join(o.other_detections),
-                        o.verdict, o.error or ""])
+            w.writerow([_csv_safe(v) for v in (
+                o.case.prompt, o.case.group, split, "block" if o.case.should_block else "allow",
+                result_label(o), "; ".join(o.blocked_topics), "; ".join(o.other_detections),
+                o.verdict, o.error or "")])
 
     ids = {r["topic_name"]: r for r in refs}
     source = ("final verification scan of the profile's end state" if verified

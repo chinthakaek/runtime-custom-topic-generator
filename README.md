@@ -237,3 +237,7 @@ pytest -q
 ```
 
 The tests run offline against in-memory fakes of the AIRS APIs and the LLM.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

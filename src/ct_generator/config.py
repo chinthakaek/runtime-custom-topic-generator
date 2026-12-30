@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -142,7 +143,8 @@ def validate(cfg: Config, *, required: frozenset[str] = ALL_CREDENTIALS) -> None
         problems.append("loop.holdout_fraction must be in [0, 1)")
     if cfg.limits.topic_name_max > 100 or cfg.limits.description_max > 250:
         problems.append("limits cannot exceed AIRS maximums (name 100, description 250)")
-    if cfg.management.workspace_id and not cfg.management.workspace_id.startswith("ws_"):
+    # Strict pattern: the value is also used in a state file name (runs/managed_topics_<id>.json).
+    if cfg.management.workspace_id and not re.fullmatch(r"ws_[A-Za-z0-9_-]{1,120}", cfg.management.workspace_id):
         problems.append("management.workspace_id must be the workspace identifier starting with 'ws_' "
                         "(the UUID is not accepted by the API)")
     if cfg.management.topic_action not in ("block", "allow"):
