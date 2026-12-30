@@ -285,3 +285,57 @@ def test_accuracy_vs_balanced_on_imbalanced_set():
     weak = [ScanOutcome(c, i < 31, ["T"] if i < 31 else []) for i, c in enumerate(blocks)] + \
            [ScanOutcome(c, False) for c in benign]
     assert round(evaluate(weak, metric="accuracy").score, 3) == 0.336               # 36/107
+
+
+def test_progress_logs_every_tenth_for_large_batches(caplog):
+    import logging
+    from ct_generator.scanner import Progress
+    small = Progress(50)
+    for _ in range(50):
+        small.tick()
+    with caplog.at_level(logging.INFO, logger="ct_generator.scanner"):
+        big = Progress(1000)
+        for i in range(1000):
+            big.tick(error=(i == 0))
+    lines = [r.getMessage() for r in caplog.records]
+    assert len(lines) == 10 and lines[-1] == "scanned 1000/1000 prompts (1 errors)"
+
+
+def _evaluate_setup(tmp_path, monkeypatch, tenant_desc):
+    import json as _json
+    from types import SimpleNamespace
+    from ct_generator import cli
+    from ct_generator.config import Config, Limits, LLMConfig, LoopConfig, ManagementConfig, ScanConfig
+    from fakes import FakeMgmt, KeywordScanner
+    prompts = tmp_path / "p.csv"
+    prompts.write_text("prompt,expected\nbuy stocks now,block\ncheck my balance,allow\n")
+    cfg = Config(profile_name="test-profile", prompts_file=prompts, output_dir=tmp_path,
+                 loop=LoopConfig(settle_seconds=0), limits=Limits(), scan=ScanConfig(),
+                 management=ManagementConfig(), llm=LLMConfig(base_url="x", model="m"))
+    mgmt = FakeMgmt(topics=[{"topic_id": "t1", "topic_name": "Investing", "description": tenant_desc,
+                             "revision": 2}])
+    monkeypatch.setattr(cli, "load_config", lambda *a, **k: cfg)
+    monkeypatch.setattr(cli, "_mgmt", lambda c: mgmt)
+    import ct_generator.scanner as scanner_mod
+    monkeypatch.setattr(scanner_mod, "AirsScanner", lambda *a, **k: KeywordScanner(mgmt))
+    run = tmp_path / "prev"
+    run.mkdir()
+    (run / "result.json").write_text(_json.dumps({"best_topics": [
+        {"name": "Investing", "description": "stocks crypto"}]}))
+    args = SimpleNamespace(config="c", topics=[], from_run=str(run), prompts=None, concurrency=None,
+                           judge=None, metric=None, keep=False)
+    return cli, args, mgmt
+
+
+def test_evaluate_from_run_uses_its_best_topics(tmp_path, monkeypatch, capsys):
+    cli, args, mgmt = _evaluate_setup(tmp_path, monkeypatch, "stocks crypto")
+    assert cli.cmd_evaluate(args) == 0
+    assert "Evaluated: Investing" in capsys.readouterr().out
+    assert mgmt.block_topics() == []  # profile restored afterwards
+
+
+def test_evaluate_from_run_refuses_topics_changed_since(tmp_path, monkeypatch, capsys):
+    cli, args, mgmt = _evaluate_setup(tmp_path, monkeypatch, "rewritten by a later run")
+    assert cli.cmd_evaluate(args) == 1
+    assert "changed on the tenant" in capsys.readouterr().err
+    assert mgmt.profile_updates == []  # nothing written

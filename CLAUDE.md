@@ -18,7 +18,7 @@ cp config.example.yaml config.yaml && cp .env.example .env   # then fill in
 .venv/bin/ct-generator check              # verify OAuth, profile, scan API, LLM
 .venv/bin/ct-generator run --dry-run      # LLM proposes initial topics only; no API writes
 .venv/bin/ct-generator run [--prompts FILE] [--profile NAME] [--new-topics] [--seed-from RUN_DIR|JSON] [--start-topics N] [--max-topics N] [--max-iterations N]
-.venv/bin/ct-generator evaluate "Topic A" "Topic B" [--prompts FILE] [--keep]  # score existing topics, no tuning; restores the profile after
+.venv/bin/ct-generator evaluate "Topic A" "Topic B" | --from RUN_DIR [--prompts FILE] [--keep]  # score existing topics, no tuning; restores the profile after
 .venv/bin/ct-generator cleanup            # detach tool-created topics from the profile, then safe-delete them
 .venv/bin/ct-generator restore runs/<timestamp>   # put back the profile policy saved at run start
 ```

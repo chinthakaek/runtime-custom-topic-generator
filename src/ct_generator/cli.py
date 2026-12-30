@@ -138,6 +138,7 @@ def cmd_evaluate(args) -> int:
     from .profile import apply_topics
     from .report import write_report
     from .scanner import AirsScanner
+    from .tuner import to_ascii
 
     cfg = load_config(args.config)
     if args.prompts:
@@ -151,12 +152,33 @@ def cmd_evaluate(args) -> int:
     cases = load_prompts(cfg.prompts_file)
     mgmt = _mgmt(cfg)
 
+    expected = {}
+    names = list(args.topics)
+    if args.from_run:
+        if names:
+            raise ConfigError("give topic names or --from, not both")
+        from .loop import load_seed_topics
+        seed = load_seed_topics(args.from_run)
+        expected = {t.name.lower(): t.description for t in seed}
+        names = [t.name for t in seed]
+    if not names:
+        raise ConfigError("give topic names or --from RUN_DIR")
+
     by_name = {t.get("topic_name", "").lower(): t for t in mgmt.list_topics()}
-    missing = [n for n in args.topics if n.lower() not in by_name]
+    missing = [n for n in names if n.lower() not in by_name]
     if missing:
         print(f"topic(s) not found in tenant: {', '.join(missing)}", file=sys.stderr)
         return 1
-    found = [by_name[n.lower()] for n in args.topics]
+    found = [by_name[n.lower()] for n in names]
+    # A later run may have rewritten a topic in place (same name or reused slot); then the tenant no longer holds
+    # the set that run scored, and evaluating it would validate something else.
+    changed = [t["topic_name"] for t in found
+               if expected and to_ascii(t.get("description", "")) != expected[t["topic_name"].lower()]]
+    if changed:
+        print(f"topic(s) changed on the tenant since {args.from_run}: {', '.join(changed)}.\n"
+              f"To validate that run's set, put it back with: run --seed-from {args.from_run} --max-iterations 1",
+              file=sys.stderr)
+        return 1
     refs = [{"topic_name": t["topic_name"], "topic_id": t["topic_id"], "revision": int(t.get("revision", 0))}
             for t in found]
     topics = [Topic(t["topic_name"], t.get("description", "")) for t in found]
@@ -300,7 +322,10 @@ def main(argv: list[str] | None = None) -> int:
     p_restore.set_defaults(func=cmd_restore)
 
     p_eval = sub.add_parser("evaluate", help="score existing tenant topics on the prompt set (no tuning)")
-    p_eval.add_argument("topics", nargs="+", help="existing topic names, e.g. \"Claim falsification\"")
+    p_eval.add_argument("topics", nargs="*", help="existing topic names, e.g. \"Claim falsification\"")
+    p_eval.add_argument("--from", dest="from_run", metavar="PATH",
+                        help="evaluate a previous run's best topic set (run directory, result.json or topics JSON) "
+                             "instead of naming topics")
     p_eval.add_argument("--prompts", help="override prompts_file")
     p_eval.add_argument("--concurrency", type=int, help="parallel runtime scans (max 20)")
     p_eval.add_argument("--judge", choices=["overall", "topic"], help="overall (default) or topic")

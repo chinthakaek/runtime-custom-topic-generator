@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import Protocol
 
@@ -81,5 +82,30 @@ class AirsScanner:
             return ScanOutcome(case=case, blocked=False, error=str(exc))
 
     def scan_all(self, cases: list[PromptCase]) -> list[ScanOutcome]:
+        progress = Progress(len(cases))
+
+        def scan(case: PromptCase) -> ScanOutcome:
+            outcome = self._scan_one(case)
+            progress.tick(outcome.error is not None)
+            return outcome
+
         with ThreadPoolExecutor(max_workers=self._concurrency) as pool:
-            return list(pool.map(self._scan_one, cases))
+            return list(pool.map(scan, cases))
+
+
+class Progress:
+    """Logs 'scanned X/N' about every 10% for batches of PROGRESS_MIN prompts or more (thread-safe)."""
+    PROGRESS_MIN = 200
+
+    def __init__(self, total: int):
+        self.total = total
+        self.done = self.errors = 0
+        self.step = max(1, total // 10) if total >= self.PROGRESS_MIN else 0
+        self._lock = threading.Lock()
+
+    def tick(self, error: bool = False) -> None:
+        with self._lock:
+            self.done += 1
+            self.errors += error
+            if self.step and (self.done % self.step == 0 or self.done == self.total):
+                log.info("scanned %d/%d prompts (%d errors)", self.done, self.total, self.errors)

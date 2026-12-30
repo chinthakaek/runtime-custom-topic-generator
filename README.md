@@ -172,6 +172,23 @@ python -m ct_generator evaluate "Claim falsification" "Benefit misuse & check ev
 
 Attaches existing tenant topics (by name) to the profile, scans all prompts, writes the same report, then restores the profile's previous topics. Add `--keep` to leave them on, and `--judge topic` to judge custom topics only. The topics themselves are never edited.
 
+To validate a tuned run's best set without typing the names:
+
+```bash
+python -m ct_generator evaluate --from runs/20261230-104345 --prompts data/validation.csv --concurrency 20
+```
+
+`--from` accepts the same inputs as `run --seed-from`. If a later run has rewritten any of those topics on the tenant, it stops before changing anything, because the tenant no longer holds the set that run scored. It also prints the command that puts the set back.
+
+Each evaluation writes its own folder, `runs/<timestamp>-eval/`. It is not a tuning run: no LLM calls, and no topics are created or edited.
+
+**Large validation sets** (thousands of prompts):
+- **Use `evaluate`, not `run`.** The tuning loop shows every prompt to the LLM in each iteration.
+- **Speed:** expect roughly 10-20 prompts a second at `--concurrency 10-20`. Batches of 200 or more prompts log progress about every 10%.
+- **Throttling:** throttled scans count as errors. They are left out of the score but reported. If errors climb, lower `--concurrency`.
+- **Results:** use `final_results.csv` for analysis. `report.md` lists every prompt.
+- **Benign prompts:** include plenty, especially near-misses, so false positives are actually measured.
+
 ### 6. Undo and clean up
 
 ```bash
